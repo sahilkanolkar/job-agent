@@ -13,8 +13,10 @@ from job_agent.gmail_client import get_service, label_id  # noqa: E402
 SOURCES = {
     "jobalerts-noreply@linkedin.com": "linkedin",
     "noreply@recruiting.facebook.com": "meta",
+    "donotreply@email.careers.microsoft.com": "microsoft",
 }
 LI_JOB = re.compile(r"linkedin\.com/(?:comm/)?jobs/view/(\d+)")
+MS_JOB = re.compile(r"microsoft\.eightfold\.ai/careerhub/explore/jobs/(\d+)")
 META_SEARCH = re.compile(r"https://www\.metacareers\.com/jobsearch/[^\s\"']*")
 
 SIGNALS_SCHEMA = """
@@ -85,6 +87,36 @@ def parse_linkedin(html):
     return out
 
 
+def parse_microsoft(html):
+    doc = _Doc()
+    doc.feed(html)
+    items, out, seen = doc.items, [], set()
+    for i, it in enumerate(items):
+        if it[0] != "link":
+            continue
+        m, title = MS_JOB.search(it[1]), it[2].strip()
+        if not m or not title or m.group(1) in seen:
+            continue
+        seen.add(m.group(1))
+        locations = []
+        for nxt in items[i + 1:]:
+            if nxt[0] == "link":
+                break
+            locations.append(nxt[1])
+        out.append({
+            "job_id": m.group(1),
+            "title": title,
+            "company": "Microsoft",
+            "location": "; ".join(locations) or None,
+            "url": f"https://microsoft.eightfold.ai/careerhub/explore/jobs/{m.group(1)}",
+            "parsed_ok": True,
+        })
+    return out
+
+
+PARSERS = {"linkedin": parse_linkedin, "microsoft": parse_microsoft}
+
+
 def _html_parts(payload):
     if payload.get("mimeType") == "text/html" and payload["body"].get("data"):
         yield base64.urlsafe_b64decode(payload["body"]["data"]).decode("utf-8", "replace")
@@ -124,11 +156,19 @@ def run():
         html = "".join(_html_parts(msg["payload"]))
         source, found = SOURCES.get(frm), 0
 
-        if source == "linkedin":
-            for p in parse_linkedin(html):
+        if source in PARSERS:
+            parsed = PARSERS[source](html)
+            stated = re.match(r"(\d+) new job", subject)
+            if stated and int(stated.group(1)) > len(parsed):
+                conn.execute(
+                    "INSERT OR IGNORE INTO signals (gmail_id, source, subject, url, received_at) VALUES (?, ?, ?, ?, ?)",
+                    (mid, source, f"{subject} (email listed {len(parsed)})", None, received),
+                )
+                totals["signals"] += 1
+            for p in parsed:
                 pid = tracker.add_posting(
                     conn, company=p["company"], title=p["title"], location=p["location"],
-                    url=p["url"], url_key=f"linkedin:{p['job_id']}", source="linkedin",
+                    url=p["url"], url_key=f"{source}:{p['job_id']}", source=source,
                     gmail_id=mid, notes=None if p["parsed_ok"] else "company/location not parsed",
                 )
                 if pid:
