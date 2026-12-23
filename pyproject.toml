@@ -1,0 +1,20 @@
+[project]
+name = "job-agent"
+version = "0.1.0"
+description = "Add your description here"
+authors = [
+    { name = "Sahil Kanolkar", email = "11899435+sahilkanolkar@users.noreply.github.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "google-api-python-client>=2.204.1",
+    "google-auth-oauthlib>=1.6.0",
+    "pyyaml>=6.0.5",
+]
+
+[project.scripts]
+job-agent = "job_agent:main"
+
+[build-system]
+requires = ["uv_build>=0.13.17,<0.14.0"]
+build-backend = "uv_build"
