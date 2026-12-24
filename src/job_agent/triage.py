@@ -68,7 +68,7 @@ def classify(model, rules_text, posting):
             {"role": "user", "content": f"Title: {posting['title']}\nCompany: {posting['company']}"},
         ],
     }
-    if model.startswith(("qwen3:", "qwen3.5", "qwen3.6")):
+    if model.startswith(("qwen3:", "qwen3.5", "qwen3.6", "gemma4")):
         body["think"] = False  # thinking loops caused timeouts; plain answers are enough here
     req = urllib.request.Request(OLLAMA, data=json.dumps(body).encode(),
                                  headers={"Content-Type": "application/json"})
