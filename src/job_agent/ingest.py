@@ -14,6 +14,7 @@ SOURCES = {
     "jobalerts-noreply@linkedin.com": "linkedin",
     "noreply@recruiting.facebook.com": "meta",
     "donotreply@email.careers.microsoft.com": "microsoft",
+    "applejobs@email.apple.com": "apple",
 }
 LI_JOB = re.compile(r"linkedin\.com/(?:comm/)?jobs/view/(\d+)")
 MS_JOB = re.compile(r"microsoft\.eightfold\.ai/careerhub/explore/jobs/(\d+)")
