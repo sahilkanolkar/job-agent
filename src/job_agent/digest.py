@@ -14,6 +14,7 @@ from job_agent.score import SCORES_SQL  # noqa: E402
 from job_agent.triage import TRIAGE_SCHEMA  # noqa: E402
 
 OUT = Path.home() / ".local" / "share" / "job-agent" / "dashboard" / "index.html"
+LAST_RUN = Path.home() / ".local" / "state" / "job-agent" / "last_digest"
 CSS = """
 :root{--bg:#f6f7f9;--card:#fff;--line:#e4e6ea;--ink:#1b1d21;--quiet:#646a73;--link:#0b5cd5;
 --good:#1a7f37;--mid:#b26b00;--low:#8a8f98;--chip:#eef0f3;--new:#dbe8ff;--newink:#1d4ed8;--warn:#fde4e4;--warnink:#a11a1a}
@@ -87,7 +88,10 @@ def build():
     conn = tracker.connect()
     for sql in (DESC_SCHEMA, SIGNALS_SCHEMA, SCORES_SQL, TRIAGE_SCHEMA):
         conn.executescript(sql)
-    recent_cut = (datetime.now(timezone.utc) - timedelta(hours=26)).isoformat(timespec="seconds")
+    # "New" = scored since the previous digest (first run: the last 26 hours)
+    recent_cut = (LAST_RUN.read_text().strip() if LAST_RUN.exists() else
+                  (datetime.now(timezone.utc) - timedelta(hours=26)).isoformat(timespec="seconds"))
+    started = tracker.now()
     counts = tracker.summary(conn)
 
     scored = conn.execute(
@@ -152,6 +156,8 @@ def build():
         top = new_good[0]
         msg = (f"{len(new_good)} new role(s) worth a look. Top: {top['company']}, "
                f"{top['title'][:40]} ({top['fit_score']})")
+    LAST_RUN.parent.mkdir(parents=True, exist_ok=True)
+    LAST_RUN.write_text(started)
     print("Dashboard:", OUT)
     print("Notify:", msg or "(nothing new)")
     return msg
