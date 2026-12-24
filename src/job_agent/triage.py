@@ -29,6 +29,19 @@ RULES:
 {rules}"""
 
 
+DEFAULT_MODEL = "qwen3:14b"
+TRIAGE_SCHEMA = """
+CREATE TABLE IF NOT EXISTS triage_results (
+    posting_id INTEGER PRIMARY KEY REFERENCES postings(id),
+    model      TEXT NOT NULL,
+    decision   TEXT NOT NULL CHECK (decision IN ('keep', 'discard')),
+    rule       TEXT,
+    reason     TEXT,
+    at         TEXT NOT NULL
+);
+"""
+
+
 def classify(model, rules_text, posting):
     user = (f"Title: {posting['title']}\nCompany: {posting['company']}\n"
             f"Location: {posting['location'] or 'unknown'}")
@@ -78,7 +91,57 @@ def evaluate(models, labels_file):
               f"{time.time() - t0:.0f}s")
 
 
+def run(model=DEFAULT_MODEL):
+    conn = tracker.connect()
+    conn.executescript(TRIAGE_SCHEMA)
+    rules_text = RULES.read_text()
+    todo = conn.execute(
+        """SELECT p.id, p.title, p.company, p.location FROM postings p
+           LEFT JOIN triage_results t ON t.posting_id = p.id
+           WHERE p.status = 'new' AND t.posting_id IS NULL ORDER BY p.id"""
+    ).fetchall()
+    kept = discarded = errors = 0
+    for row in todo:
+        try:
+            res = classify(model, rules_text, dict(row))
+        except Exception as e:  # leave untriaged so the next run retries it
+            print(f"  {row['id']:>3} ERROR {e}")
+            errors += 1
+            continue
+        conn.execute(
+            "INSERT INTO triage_results VALUES (?, ?, ?, ?, ?, ?)",
+            (row["id"], model, res["decision"], res["rule"], res["reason"], tracker.now()),
+        )
+        conn.commit()
+        if res["decision"] == "discard":
+            tracker.set_status(conn, row["id"], "triaged_out",
+                               note=f"{model}: {res['reason']}")
+            discarded += 1
+        else:
+            kept += 1
+        print(f"  {row['id']:>3} {res['decision']:<7} {row['company'][:22]:<22} | "
+              f"{row['title'][:40]:<40} | {res['reason'][:60]}")
+    print(f"Triage ({model}): {kept} kept, {discarded} discarded, {errors} errors")
+    print("Tracker:", tracker.summary(conn))
+
+
+def restore(posting_id):
+    """Undo a discard: put the posting back to 'new' and drop its triage result."""
+    conn = tracker.connect()
+    conn.executescript(TRIAGE_SCHEMA)
+    tracker.set_status(conn, posting_id, "new", note="restored by Sahil")
+    conn.execute("DELETE FROM triage_results WHERE posting_id = ?", (posting_id,))
+    conn.commit()
+    print(f"Posting {posting_id} restored to 'new'")
+
+
 if __name__ == "__main__":
-    if len(sys.argv) < 3 or sys.argv[1] != "eval":
-        raise SystemExit("usage: triage.py eval MODEL [MODEL ...]")
-    evaluate(sys.argv[2:], tracker.CAREER_DATA / "triage" / "labels_2026-12-23.yaml")
+    cmd = sys.argv[1] if len(sys.argv) > 1 else ""
+    if cmd == "eval" and len(sys.argv) > 2:
+        evaluate(sys.argv[2:], tracker.CAREER_DATA / "triage" / "labels_2026-12-23.yaml")
+    elif cmd == "run":
+        run(sys.argv[2] if len(sys.argv) > 2 else DEFAULT_MODEL)
+    elif cmd == "restore" and len(sys.argv) == 3:
+        restore(int(sys.argv[2]))
+    else:
+        raise SystemExit("usage: triage.py eval MODEL... | run [MODEL] | restore POSTING_ID")
