@@ -15,6 +15,7 @@ BOARDS = {
     "OpenAI": ("ashby", "openai"),
     "Cohere": ("ashby", "cohere"),
     "1Password": ("ashby", "1password"),
+    "Snyk": ("ashby", "snyk"),
     "Stripe": ("greenhouse", "stripe"),
     "Tailscale": ("greenhouse", "tailscale"),
 }
