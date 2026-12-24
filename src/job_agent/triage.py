@@ -169,9 +169,11 @@ def restore(posting_id):
     conn = tracker.connect()
     conn.executescript(TRIAGE_SCHEMA)
     tracker.set_status(conn, posting_id, "new", note="restored by Sahil")
-    conn.execute("DELETE FROM triage_results WHERE posting_id = ?", (posting_id,))
+    # Record Sahil's decision so later runs never re-triage this posting.
+    conn.execute("INSERT OR REPLACE INTO triage_results VALUES (?, ?, ?, ?, ?, ?)",
+                 (posting_id, "sahil", "keep", "manual override", "Restored by Sahil", tracker.now()))
     conn.commit()
-    print(f"Posting {posting_id} restored to 'new'")
+    print(f"Posting {posting_id} restored to 'new' and marked as kept by Sahil")
 
 
 if __name__ == "__main__":
