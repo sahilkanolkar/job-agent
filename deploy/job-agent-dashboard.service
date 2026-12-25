@@ -1,0 +1,11 @@
+[Unit]
+Description=Job agent dashboard (Tailscale only)
+After=network-online.target
+
+[Service]
+ExecStart=/usr/bin/python3 -m http.server 8780 --bind 100.93.173.31 --directory %h/.local/share/job-agent/dashboard
+Restart=on-failure
+RestartSec=30
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,16 @@
+#!/bin/sh
+# job-agent-maybe-suspend check|apply
+# check: at the start of the run, note whether the PC just woke from suspend (nobody was using it).
+# apply: at the end of the run, suspend again only if it did.
+FLAG=/run/job-agent-woke-from-suspend
+case "$1" in
+  check)
+    if journalctl -k -b --since "-3min" --no-pager | grep -q "PM: suspend exit"; then
+      touch "$FLAG"; echo "Woke from suspend: will suspend again after the run"
+    else
+      rm -f "$FLAG"; echo "Already awake: will stay on"
+    fi ;;
+  apply)
+    if [ -f "$FLAG" ]; then rm -f "$FLAG"; echo "Suspending again"; systemctl suspend; fi ;;
+esac
+exit 0

@@ -1,0 +1,15 @@
+[Unit]
+Description=Job agent daily run
+After=network-online.target ollama.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=sahil
+Environment=PATH=/home/sahil/.local/bin:/usr/local/bin:/usr/bin
+Environment=XDG_RUNTIME_DIR=/run/user/1000
+Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus
+ExecStartPre=+/usr/local/bin/job-agent-maybe-suspend check
+ExecStartPre=/bin/sleep 60
+ExecStart=/home/sahil/Documents/Projects/job-agent/scripts/daily.sh
+ExecStartPost=+/usr/local/bin/job-agent-maybe-suspend apply
