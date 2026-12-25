@@ -25,3 +25,4 @@ if [ ${#failed[@]} -gt 0 ]; then
 elif [ -n "$msg" ] && [ "$msg" != "(nothing new)" ]; then
   notify "Job agent: $msg"
 fi
+exit 0
